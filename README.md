@@ -340,10 +340,13 @@ volume into both containers at the same location. Read-only on the executor's si
 is the cleanest arrangement: artefacts are the nexus's output and its input.
 
 **`artefacts` is a label, not a path.** The caller names the task; the nexus builds
-the directory name from a timestamp and the label reduced to `[a-z0-9-]`, and
-resolves it strictly under `root`. Every call sharing a label lands in one
-directory until it has been idle for `runIdleMinutes`, so a multi-call pull needs no
-coordination — and last week's run can never be read as this week's.
+the directory name from a timestamp, the client's name and the label, each reduced to
+`[a-z0-9-]` (`20260824-161204-lyra-ebay-weekly-review`), and resolves it strictly
+under `root`. Every call from one client sharing a label lands in one directory until
+it has been idle for `runIdleMinutes`, so a multi-call pull needs no coordination —
+parallel sub-agents share their parent's token and converge — and last week's run can
+never be read as this week's. Two clients using the same label get separate runs, since
+the same page fetched by both would otherwise overwrite the other's copy.
 
 **Filenames are derived from the tool and a digest of its arguments**, so a retried
 page overwrites itself instead of leaving a duplicate for the aggregation to

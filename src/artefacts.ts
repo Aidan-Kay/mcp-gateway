@@ -113,18 +113,22 @@ interface RunState {
 }
 
 /**
- * Sanitised label → run, so every call in a task lands in one directory.
+ * Client and sanitised label → run, so every call in a task lands in one directory.
  *
- * Keyed process-wide rather than per MCP session: parallel sub-agents arrive on
- * separate sessions and still have to converge on the same folder. A run goes stale
- * after `runIdleMinutes` of no writes, which is what stops next week's pull from
- * appending to last week's — and reading a stale page as if it were current is
- * precisely the failure a per-page record count exists to catch.
+ * Keyed by client rather than per MCP session: parallel sub-agents arrive on
+ * separate sessions but share their parent's token, so they still converge on the
+ * same folder. Two *different* clients using the same label must not: filenames are
+ * a digest of the call, so the same page fetched by both would overwrite the other's
+ * copy mid-task. The client name is part of the directory name for the same reason —
+ * a reader can tell whose pull a run was. A run goes stale after `runIdleMinutes` of
+ * no writes, which is what stops next week's pull from appending to last week's —
+ * and reading a stale page as if it were current is precisely the failure a per-page
+ * record count exists to catch.
  */
 const runs = new Map<string, RunState>();
 
-export function resolveRun(config: ArtefactsConfig, label: string): RunState {
-  const key = sanitiseLabel(label);
+export function resolveRun(config: ArtefactsConfig, client: string, label: string): RunState {
+  const key = `${sanitiseLabel(client)}-${sanitiseLabel(label)}`;
   const now = Date.now();
 
   const existing = runs.get(key);

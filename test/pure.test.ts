@@ -13,6 +13,10 @@ import {
 } from "../src/response.js";
 import type { ContentBlock } from "../src/response.js";
 import { compactSchema } from "../src/compact-schema.js";
+import { resolveRun } from "../src/artefacts.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // ─── namespace.ts ────────────────────────────────────────────────────────────
 
@@ -282,4 +286,21 @@ test("compactSchema passes through schemas without object properties", () => {
   assert.deepEqual(compactSchema(null), { schema: null });
   assert.deepEqual(compactSchema("nope"), { schema: "nope" });
   assert.deepEqual(compactSchema({ type: "object" }), { schema: { type: "object" } });
+});
+
+// ─── artefacts.ts ────────────────────────────────────────────────────────────
+
+test("resolveRun keeps one client's calls in one run and separates clients sharing a label", () => {
+  const root = mkdtempSync(join(tmpdir(), "nexus-artefacts-"));
+  try {
+    const config = { root, retentionDays: 0, runIdleMinutes: 180, maxBytes: 1024 * 1024 };
+    const lyra = resolveRun(config, "lyra", "eBay Weekly Review");
+    assert.equal(resolveRun(config, "lyra", "ebay-weekly-review").dir, lyra.dir);
+    const claude = resolveRun(config, "claude", "ebay-weekly-review");
+    assert.notEqual(claude.dir, lyra.dir);
+    assert.match(lyra.run, /^\d{8}-\d{6}-lyra-ebay-weekly-review$/);
+    assert.match(claude.run, /^\d{8}-\d{6}-claude-ebay-weekly-review$/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

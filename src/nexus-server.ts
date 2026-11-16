@@ -881,7 +881,7 @@ export class NexusServer {
     const passthrough = minifyContent(result.content);
 
     if (!paths) {
-      if (artefacts) return done(this.writeArtefactResult(artefacts, parsed.toolName, parameters, select, payload, passthrough, []));
+      if (artefacts) return done(this.writeArtefactResult(access.name, artefacts, parsed.toolName, parameters, select, payload, passthrough, []));
       return done({ content: passthrough as CallToolResult["content"], structuredContent: result.structuredContent });
     }
 
@@ -891,7 +891,7 @@ export class NexusServer {
     // The text is returned as it came, with a note, since the call has already been made.
     if (payload === undefined) {
       const note = `'select' was ignored: ${toolName} returned text, not JSON, so there were no paths to select from. The full response is above.`;
-      if (artefacts) return done(this.writeArtefactResult(artefacts, parsed.toolName, parameters, select, payload, passthrough, [note]));
+      if (artefacts) return done(this.writeArtefactResult(access.name, artefacts, parsed.toolName, parameters, select, payload, passthrough, [note]));
       return done({ content: [...passthrough, { type: "text", text: `Note: ${note}` }] as CallToolResult["content"] });
     }
 
@@ -918,7 +918,7 @@ export class NexusServer {
 
     const content = replaceJsonBlock(result.content, result.structuredContent ? -1 : (jsonBlock?.index ?? -1), selected);
 
-    if (artefacts) return done(this.writeArtefactResult(artefacts, parsed.toolName, parameters, select, selected, content, []));
+    if (artefacts) return done(this.writeArtefactResult(access.name, artefacts, parsed.toolName, parameters, select, selected, content, []));
 
     return done({
       content: content as CallToolResult["content"],
@@ -934,6 +934,7 @@ export class NexusServer {
    * written to a file is an error nobody reads.
    */
   private writeArtefactResult(
+    client: string,
     label: string,
     toolName: string,
     parameters: Record<string, unknown>,
@@ -960,7 +961,7 @@ export class NexusServer {
 
     let artefact: ArtefactResult;
     try {
-      const run = resolveRun(config, label);
+      const run = resolveRun(config, client, label);
       artefact = writeArtefact(config, run, { toolName, parameters, select, payload, text });
     } catch (err) {
       // Deliberately not falling back to returning the payload: a disk failure on a
