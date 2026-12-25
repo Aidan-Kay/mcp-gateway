@@ -1,6 +1,6 @@
 /**
  * A minimal stdio MCP server for the call_tool tests: just enough of the protocol for
- * the nexus to index it and call its tools, with each tool shaped to provoke one
+ * the gateway to index it and call its tools, with each tool shaped to provoke one
  * behaviour — text output, JSON output, a destructive annotation, an oversized
  * response, a slow call.
  */

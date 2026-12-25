@@ -1,6 +1,6 @@
-/** Simple structured logger for mcp-nexus */
+/** Simple structured logger for mcp-gateway */
 
-const PREFIX = "[nexus]";
+const PREFIX = "[gateway]";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 

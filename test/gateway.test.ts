@@ -14,7 +14,7 @@ import { SearchEngine } from "../src/search/index.js";
 import { analyzeLexical } from "../src/search/lexical-search.js";
 import { applySuggestions, suggestedInstead } from "../src/search/redirects.js";
 import type { EmbeddingProvider } from "../src/search/types.js";
-import type { AuthConfig, IndexedTool, NexusIndex } from "../src/types.js";
+import type { AuthConfig, IndexedTool, ToolIndex } from "../src/types.js";
 import { validateArguments } from "../src/validation.js";
 
 const SOURCE = { id: "todoist", name: "Todoist", transport: "http", url: "http://todoist:8081/mcp" };
@@ -38,25 +38,30 @@ describe("config", () => {
     assert.equal(config.search.type, "lexical");
   });
 
-  test("client tokens come from MCP_NEXUS_TOKEN_<NAME>, lowercased", () => {
+  test("client tokens come from MCP_GATEWAY_TOKEN_<NAME>, lowercased", () => {
     const config = parseConfig(
       { auth: { enabled: true, clients: { lyra: { deny: ["ebay__*"] } } }, sources: [SOURCE] },
-      { MCP_NEXUS_TOKEN_LYRA: "t1", MCP_NEXUS_TOKEN_N8N: "t2" },
+      { MCP_GATEWAY_TOKEN_LYRA: "t1", MCP_GATEWAY_TOKEN_N8N: "t2" },
     );
     assert.deepEqual(config.auth.clientTokens, { lyra: "t1", n8n: "t2" });
     assert.equal(config.auth.token, "");
   });
 
   test("tokens that cannot identify a client are refused", () => {
-    assert.throws(() => readClientTokens({ MCP_NEXUS_TOKEN_A: "same", MCP_NEXUS_TOKEN_B: "same" }, ""), /same token as client 'a'/);
-    assert.throws(() => readClientTokens({ MCP_NEXUS_TOKEN_X: "shared" }, "shared"), /same token as client 'default'/);
-    assert.throws(() => readClientTokens({ MCP_NEXUS_TOKEN_DEFAULT: "t" }, ""), /use that variable/);
-    assert.throws(() => readClientTokens({ MCP_NEXUS_TOKEN_A: "" }, ""), /set but empty/);
+    assert.throws(() => readClientTokens({ MCP_GATEWAY_TOKEN_A: "same", MCP_GATEWAY_TOKEN_B: "same" }, ""), /same token as client 'a'/);
+    assert.throws(() => readClientTokens({ MCP_GATEWAY_TOKEN_X: "shared" }, "shared"), /same token as client 'default'/);
+    assert.throws(() => readClientTokens({ MCP_GATEWAY_TOKEN_DEFAULT: "t" }, ""), /use that variable/);
+    assert.throws(() => readClientTokens({ MCP_GATEWAY_TOKEN_A: "" }, ""), /set but empty/);
+  });
+
+  test("a token under the service's former name is refused with its new one", () => {
+    assert.throws(() => parseConfig({ sources: [SOURCE] }, { MCP_NEXUS_AUTH_TOKEN: "t" }), /MCP_NEXUS_AUTH_TOKEN was renamed to MCP_GATEWAY_AUTH_TOKEN/);
+    assert.throws(() => parseConfig({ sources: [SOURCE] }, { MCP_NEXUS_TOKEN_LYRA: "t" }), /MCP_NEXUS_TOKEN_LYRA was renamed to MCP_GATEWAY_TOKEN_LYRA/);
   });
 
   test("auth on with no token at all is refused", () => {
     assert.throws(() => parseConfig({ auth: { enabled: true }, sources: [SOURCE] }, {}), /no token is set/);
-    assert.doesNotThrow(() => parseConfig({ auth: { enabled: true }, sources: [SOURCE] }, { MCP_NEXUS_TOKEN_LYRA: "t" }));
+    assert.doesNotThrow(() => parseConfig({ auth: { enabled: true }, sources: [SOURCE] }, { MCP_GATEWAY_TOKEN_LYRA: "t" }));
   });
 
   test("a policy pattern that cannot compile fails at startup", () => {
@@ -168,13 +173,13 @@ describe("argument validation", () => {
 });
 
 /** Just enough of an index for search: names, services and descriptions. */
-function index(tools: Array<[string, string]>): NexusIndex {
+function index(tools: Array<[string, string]>): ToolIndex {
   const map = new Map<string, IndexedTool>();
   for (const [name, description] of tools) {
     const sourceId = name.slice(0, name.indexOf("__"));
     map.set(name, { sourceId, namespacedName: name, tool: { name: name.slice(sourceId.length + 2), description, inputSchema: { type: "object" } } });
   }
-  return { tools: map } as NexusIndex;
+  return { tools: map } as ToolIndex;
 }
 
 describe("search", () => {

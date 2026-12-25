@@ -1,4 +1,4 @@
-/** Lexical search — word-prefix scoring algorithm (extracted from nexus-server) */
+/** Lexical search — word-prefix scoring algorithm (extracted from gateway-server) */
 
 import type { IndexedTool } from "../types.js";
 import type { ScoredResult } from "./types.js";

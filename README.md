@@ -1,12 +1,12 @@
-# MCP Nexus
+# MCP Gateway
 
-> Browse-first MCP middleware — an LLM-friendly nexus for discovering and invoking MCP tools across multiple services.
+> Browse-first MCP middleware — one endpoint for discovering and invoking MCP tools across multiple services.
 
 AI agents use this as a single MCP endpoint to **browse**, **inspect**, and **call** tools from many upstream MCP servers — without flooding their context with every tool schema upfront.
 
 ## How It Works
 
-Instead of connecting every MCP server directly (and loading all their tool schemas at session start), agents connect to **one** nexus server and discover tools on demand:
+Instead of connecting every MCP server directly (and loading all their tool schemas at session start), agents connect to **one** gateway and discover tools on demand:
 
 ```
 browse_services              → [{id: "todoist", name: "Todoist"}, {id: "outlook", ...}]
@@ -18,7 +18,7 @@ call_tool("todoist__get-task", {id: "123"}) → result
 
 Agents can either **browse** (list services → list tools) or **search** (find tools by keyword or semantic similarity across all services at once).
 
-The service roster itself costs no tool call at all: the nexus renders it into the `instructions` field of the MCP `initialize` response, which clients inject into the model's system prompt. An agent knows which services exist, what each covers, and how many tools each carries before it makes a single request — `browse_services` remains for clients that ignore `instructions`, and for checking live availability.
+The service roster itself costs no tool call at all: the gateway renders it into the `instructions` field of the MCP `initialize` response, which clients inject into the model's system prompt. An agent knows which services exist, what each covers, and how many tools each carries before it makes a single request — `browse_services` remains for clients that ignore `instructions`, and for checking live availability.
 
 Instructions are sent once per session and cannot be revised afterwards, so only durable facts go into them. Availability shifts as the recovery poller re-probes failed sources, which is why status stays in `browse_services` and `index`.
 
@@ -35,13 +35,13 @@ Instructions are sent once per session and cannot be revised afterwards, so only
 npm install
 
 # Copy a config (or create your own)
-cp mcp-nexus.example.yaml mcp-nexus.yaml
+cp mcp-gateway.example.yaml mcp-gateway.yaml
 
 # Start in dev mode (with hot reload)
 npm run dev
 
 # Or with a custom config path and verbose logging
-npx tsx src/index.ts --config ./mcp-nexus.example.yaml --verbose
+npx tsx src/index.ts --config ./mcp-gateway.example.yaml --verbose
 ```
 
 ### Verify It's Running
@@ -53,7 +53,7 @@ curl http://localhost:8050/health
 
 ## Configuration
 
-Create a `mcp-nexus.yaml` file:
+Create a `mcp-gateway.yaml` file:
 
 ```yaml
 port: 8050
@@ -112,7 +112,7 @@ The schema is strict: a key it does not know — misspelt, or retired like `type
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `port`                                   | HTTP port for the MCP endpoint (default: 8050)                                                                      |
 | `auth.enabled`                           | Require `Authorization: Bearer <token>` header                                                                      |
-| `auth.token`                             | The shared token, authenticating as client `default`. Set it with `MCP_NEXUS_AUTH_TOKEN`, not here                   |
+| `auth.token`                             | The shared token, authenticating as client `default`. Set it with `MCP_GATEWAY_AUTH_TOKEN`, not here                   |
 | `auth.clients.<name>.allow`              | Globs over namespaced tool names (`todoist__*`). When set, only matching tools are visible or callable (see [Gateway](#gateway)) |
 | `auth.clients.<name>.deny`               | Globs; matching tools are hidden and refused. Wins over `allow`                                                     |
 | `auth.clients.<name>.confirm`            | Globs; matching tools need a confirmed second call                                                                  |
@@ -210,12 +210,12 @@ search:
 - **A service's own "use X instead"** is followed. When a matching tool's description says to use another of the service's tools instead — ms365's `list-calendar-events` points to `get-calendar-view` for anything in a date range — that tool is placed directly after it, with `matched: suggested` (unless it matched on its own) and `suggestedBy` naming the tool that pointed to it. After, not before: such pointers are often conditional, so the caller is shown both and reads both descriptions.
 - **Every hit says how it matched**: `matched` is `semantic`, `lexical`, `both` or `suggested`, and `similarity` gives the semantic closeness. No fused score is shown: it measures how far the two rankings agreed, which reads as a confidence and is not one.
 
-If the semantic provider fails at query time (e.g. Ollama is down), semantic and hybrid search **fall back to lexical** automatically. The response includes `strategy` and `fellBackToLexical` fields so the agent can tell what happened, and `/health` reports it for whoever runs the nexus: `search.semantic` is `unavailable` when the provider never started, `failing` when the latest query that needed it failed, with the error and `lastFallbackAt`. Either makes the overall status `degraded`.
+If the semantic provider fails at query time (e.g. Ollama is down), semantic and hybrid search **fall back to lexical** automatically. The response includes `strategy` and `fellBackToLexical` fields so the agent can tell what happened, and `/health` reports it for whoever runs the gateway: `search.semantic` is `unavailable` when the provider never started, `failing` when the latest query that needed it failed, with the error and `lastFallbackAt`. Either makes the overall status `degraded`.
 
 ## Docker
 
 CI builds the image from each commit on `main` and publishes it as
-`ghcr.io/aidan-kay/mcp-nexus`, tagged `latest` and with the commit SHA. A local build
+`ghcr.io/aidan-kay/mcp-gateway`, tagged `latest` and with the commit SHA. A local build
 copies the working tree, so it builds what is on disk, uncommitted changes included.
 
 ```bash
@@ -224,22 +224,22 @@ npm run docker:build
 
 # Run
 docker run -d \
-  --name mcp-nexus \
+  --name mcp-gateway \
   -p 8050:8050 \
-  -v ./mcp-nexus.yaml:/app/mcp-nexus.yaml \
-  -e MCP_NEXUS_AUTH_TOKEN=your-token \
-  mcp-nexus
+  -v ./mcp-gateway.yaml:/app/mcp-gateway.yaml \
+  -e MCP_GATEWAY_AUTH_TOKEN=your-token \
+  mcp-gateway
 ```
 
 Or use the provided Dockerfile directly:
 
 ```bash
-docker build -t mcp-nexus .
+docker build -t mcp-gateway .
 ```
 
 ## MCP Tools
 
-The nexus exposes these tools to connected AI agents:
+The gateway exposes these tools to connected AI agents:
 
 | Tool              | What it does                                                           |
 | ----------------- | ---------------------------------------------------------------------- |
@@ -250,7 +250,7 @@ The nexus exposes these tools to connected AI agents:
 | `call_tool`       | Call a tool on an upstream service, optionally trimming the response or writing it to a file. Arguments are checked against the tool's input schema first; a mismatch is refused with the problems and the schema |
 | `index`           | Diagnostic — shows index summary, source availability, and error info  |
 
-Additionally, any tools listed under `preloadedTools` on a source will appear directly in the `tools/list` response alongside the built-in nexus tools — no browsing needed.
+Additionally, any tools listed under `preloadedTools` on a source will appear directly in the `tools/list` response alongside the built-in gateway tools — no browsing needed.
 
 **Unknown arguments are refused.** Most upstream schemas leave `additionalProperties`
 unset, which JSON Schema reads as "anything goes", and the services then ignore keys
@@ -266,7 +266,7 @@ whose tools genuinely take extra keys sets `sources[].allowUnknownArguments`.
 
 Upstream tools routinely return far more than an agent needs — every field of every
 record, often pretty-printed. That width lands directly in the agent's context, so
-the nexus trims it on the way through.
+the gateway trims it on the way through.
 
 **Always applied.** Responses are forwarded as the upstream service's own content
 blocks, with each JSON block re-serialised compactly. This is lossless — nothing is
@@ -337,9 +337,9 @@ The agent then runs code against `dir`. Nothing about the payload enters its con
 
 This requires a code executor that can see the same absolute path — mount one
 volume into both containers at the same location. Read-only on the executor's side
-is the cleanest arrangement: artefacts are the nexus's output and its input.
+is the cleanest arrangement: artefacts are the gateway's output and its input.
 
-**`artefacts` is a label, not a path.** The caller names the task; the nexus builds
+**`artefacts` is a label, not a path.** The caller names the task; the gateway builds
 the directory name from a timestamp, the client's name and the label, each reduced to
 `[a-z0-9-]` (`20260824-161204-lyra-ebay-weekly-review`), and resolves it strictly
 under `root`. Every call from one client sharing a label lands in one directory until
@@ -378,9 +378,9 @@ Every caller is a named client, every call is logged under that name, and a clie
 can be limited in what it may call. None of it is on until configured: a deployment
 with only the shared token behaves as before, with its calls logged as `default`.
 
-**Clients.** `MCP_NEXUS_AUTH_TOKEN` is the shared token and authenticates as
-`default`. Each `MCP_NEXUS_TOKEN_<NAME>` gives a client its own token —
-`MCP_NEXUS_TOKEN_LYRA` is client `lyra`. Tokens live in the environment only. Two
+**Clients.** `MCP_GATEWAY_AUTH_TOKEN` is the shared token and authenticates as
+`default`. Each `MCP_GATEWAY_TOKEN_<NAME>` gives a client its own token —
+`MCP_GATEWAY_TOKEN_LYRA` is client `lyra`. Tokens live in the environment only. Two
 clients with the same token are refused at startup, since neither could then be told
 apart. A session belongs to the client that opened it: a request carrying another
 client's token with that session's ID is refused with 403.
@@ -412,21 +412,21 @@ destructive, including creating calendar events; Google Workspace 18; Plex 1.)
 The `confirm` argument is advertised only to clients whose policy can ask for it.
 
 **Call log.** Every `call_tool`, refused or not, writes one JSON line tagged
-`[nexus][calls]`:
+`[gateway][calls]`:
 
 ```
-2026-10-01T11:14:38.618Z [nexus][calls] [INFO] {"client":"lyra","tool":"todoist__todoist_task_get","outcome":"ok","ms":70,"args":["filter","limit"]}
+2026-10-01T11:14:38.618Z [gateway][calls] [INFO] {"client":"lyra","tool":"todoist__todoist_task_get","outcome":"ok","ms":70,"args":["filter","limit"]}
 ```
 
 `outcome` is `ok`, `tool_error`, `transport_error`, `invalid_arguments`, `not_found`,
 `denied`, `confirmation_required` or `artefact_error`. Arguments are logged by name
-only — their values carry message bodies, addresses and IDs. `docker logs mcp-nexus
+only — their values carry message bodies, addresses and IDs. `docker logs mcp-gateway
 | grep '\[calls\]'` gives the log alone.
 
 ## Architecture
 
 ```
-AI Agent ──Streamable HTTP──▶ mcp-nexus ──HTTP/stdio──▶ todoist, outlook, ...
+AI Agent ──Streamable HTTP──▶ mcp-gateway ──HTTP/stdio──▶ todoist, outlook, ...
                                   │
                               In-memory index
                               Session management
@@ -456,7 +456,7 @@ src/
   gateway.ts            Client tokens, per-client policy, confirmation tokens, the call log
   response.ts           JSON payload resolution, minification, `select`, shape inference
   compact-schema.ts     Compact input schemas for search results
-  nexus-server.ts       MCP server — tool definitions and request handling
+  gateway-server.ts     MCP server — tool definitions and request handling
   sources/
     http-source.ts      HTTP transport client (Streamable HTTP)
     stdio-source.ts     Stdio transport client (subprocess, JSON-RPC)
@@ -490,7 +490,7 @@ test/
 | `npm run docker:build` | Build Docker image                  |
 | `npm run docker:run`   | Run Docker container                |
 | `npm run eval`         | Search relevance eval against `eval/baseline.json` |
-| `npm run eval:snapshot`| Refresh `eval/tools.json` from a running nexus (`NEXUS_URL`, `NEXUS_TOKEN`) |
+| `npm run eval:snapshot`| Refresh `eval/tools.json` from a running gateway (`GATEWAY_URL`, `GATEWAY_TOKEN`) |
 
 ## Relevance eval
 

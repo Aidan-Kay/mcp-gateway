@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { IndexedTool, NexusIndex } from "../src/types.js";
+import type { IndexedTool, ToolIndex } from "../src/types.js";
 
 export interface CorpusTool {
   name: string;
@@ -20,8 +20,8 @@ export function loadCorpus(): CorpusTool[] {
   return JSON.parse(readFileSync(resolve(here, "tools.json"), "utf-8")) as CorpusTool[];
 }
 
-/** Just enough of a NexusIndex for SearchEngine: the tool map is all search reads. */
-export function corpusIndex(corpus: CorpusTool[]): NexusIndex {
+/** Just enough of a ToolIndex for SearchEngine: the tool map is all search reads. */
+export function corpusIndex(corpus: CorpusTool[]): ToolIndex {
   const tools = new Map<string, IndexedTool>();
   for (const t of corpus) {
     tools.set(t.name, {
@@ -34,5 +34,5 @@ export function corpusIndex(corpus: CorpusTool[]): NexusIndex {
       },
     } as IndexedTool);
   }
-  return { tools } as NexusIndex;
+  return { tools } as ToolIndex;
 }

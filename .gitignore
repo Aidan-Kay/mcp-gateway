@@ -2,6 +2,6 @@ node_modules
 dist
 md
 *.yaml
-!mcp-nexus.example.yaml
+!mcp-gateway.example.yaml
 tmp
 eval/.model-cache/

@@ -1,5 +1,5 @@
 /**
- * call_tool end to end: a real NexusServer on a free port, a real MCP client, and a
+ * call_tool end to end: a real GatewayServer on a free port, a real MCP client, and a
  * stub stdio upstream (stub-upstream.mjs). These cover what only shows with every
  * layer present — argument checks before the call, `select` after it, policy per
  * client, confirmation, the response cap, the call log and the shutdown drain.
@@ -16,7 +16,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { parseConfig } from "../src/config.js";
 import { buildIndex } from "../src/indexer.js";
-import { NexusServer } from "../src/nexus-server.js";
+import { GatewayServer } from "../src/gateway-server.js";
 import { SearchEngine } from "../src/search/index.js";
 import { configureResponseLimit } from "../src/sources/limits.js";
 import { killAll } from "../src/sources/stdio-source.js";
@@ -25,9 +25,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const STUB = resolve(here, "stub-upstream.mjs");
 
 const TOKENS = {
-  MCP_NEXUS_AUTH_TOKEN: "shared-token",
-  MCP_NEXUS_TOKEN_LIMITED: "limited-token",
-  MCP_NEXUS_TOKEN_CAREFUL: "careful-token",
+  MCP_GATEWAY_AUTH_TOKEN: "shared-token",
+  MCP_GATEWAY_TOKEN_LIMITED: "limited-token",
+  MCP_GATEWAY_TOKEN_CAREFUL: "careful-token",
 };
 
 function stubSource(id: string, extra: Record<string, unknown> = {}) {
@@ -35,15 +35,15 @@ function stubSource(id: string, extra: Record<string, unknown> = {}) {
 }
 
 interface Running {
-  server: NexusServer;
+  server: GatewayServer;
   url: string;
 }
 
-async function startNexus(document: Record<string, unknown>): Promise<Running> {
+async function startGateway(document: Record<string, unknown>): Promise<Running> {
   const config = parseConfig(document, TOKENS);
   config.port = 0; // any free port; the schema itself insists on 1024+
   const index = await buildIndex(config.sources);
-  const server = new NexusServer(config, index, new SearchEngine(config.search, index));
+  const server = new GatewayServer(config, index, new SearchEngine(config.search, index));
   server.resolvePreloadedTools();
   const port = await server.start();
   return { server, url: `http://127.0.0.1:${port}/` };
@@ -79,11 +79,11 @@ async function callLog(fn: () => Promise<void>): Promise<Array<Record<string, un
 }
 
 describe("call_tool", () => {
-  let nexus: Running;
+  let gateway: Running;
   let shared: Client;
 
   before(async () => {
-    nexus = await startNexus({
+    gateway = await startGateway({
       auth: {
         enabled: true,
         clients: {
@@ -93,12 +93,12 @@ describe("call_tool", () => {
       },
       sources: [stubSource("stub"), stubSource("open", { allowUnknownArguments: true })],
     });
-    shared = await connect(nexus.url, "shared-token");
+    shared = await connect(gateway.url, "shared-token");
   });
 
   after(async () => {
     await shared.close();
-    await nexus.server.shutdown();
+    await gateway.server.shutdown();
     killAll();
   });
 
@@ -133,7 +133,7 @@ describe("call_tool", () => {
   });
 
   test("a denied tool is refused in call_tool and absent from browse_tools", async () => {
-    const limited = await connect(nexus.url, "limited-token");
+    const limited = await connect(gateway.url, "limited-token");
     try {
       const { result, text } = await callTool(limited, { toolName: "stub__delete_event", parameters: { id: "e1" } });
       assert.equal(result.isError, true);
@@ -154,7 +154,7 @@ describe("call_tool", () => {
   });
 
   test("a destructive tool needs a confirmation token, valid once and for that call only", async () => {
-    const careful = await connect(nexus.url, "careful-token");
+    const careful = await connect(gateway.url, "careful-token");
     try {
       const listed = await careful.listTools();
       const callTool_ = listed.tools.find((t) => t.name === "call_tool")!;
@@ -205,7 +205,7 @@ describe("call_tool", () => {
   });
 
   test("a session cannot be used with another client's token", async () => {
-    const init = await fetch(nexus.url, {
+    const init = await fetch(gateway.url, {
       method: "POST",
       headers: { Authorization: "Bearer limited-token", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify({
@@ -218,7 +218,7 @@ describe("call_tool", () => {
     const sessionId = init.headers.get("mcp-session-id");
     assert.ok(sessionId);
 
-    const hijack = await fetch(nexus.url, {
+    const hijack = await fetch(gateway.url, {
       method: "POST",
       headers: {
         Authorization: "Bearer shared-token",
@@ -231,7 +231,7 @@ describe("call_tool", () => {
     });
     assert.equal(hijack.status, 403);
 
-    const wrongToken = await fetch(nexus.url, { method: "POST", headers: { Authorization: "Bearer nope" }, body: "{}" });
+    const wrongToken = await fetch(gateway.url, { method: "POST", headers: { Authorization: "Bearer nope" }, body: "{}" });
     assert.equal(wrongToken.status, 401);
   });
 
@@ -251,7 +251,7 @@ describe("call_tool", () => {
   });
 
   test("/health reports the search strategy", async () => {
-    const health = (await (await fetch(new URL("health", nexus.url))).json()) as { status: string; search: { configured: string; semantic: string } };
+    const health = (await (await fetch(new URL("health", gateway.url))).json()) as { status: string; search: { configured: string; semantic: string } };
     assert.equal(health.status, "ok");
     assert.deepEqual(health.search, { configured: "lexical", semantic: "not-configured" });
   });
@@ -259,18 +259,18 @@ describe("call_tool", () => {
 
 describe("shutdown", () => {
   test("waits for a call in flight before closing", async () => {
-    const nexus = await startNexus({ auth: { enabled: false }, sources: [stubSource("stub")] });
-    const client = await connect(nexus.url, "unused");
+    const gateway = await startGateway({ auth: { enabled: false }, sources: [stubSource("stub")] });
+    const client = await connect(gateway.url, "unused");
     try {
       const pending = callTool(client, { toolName: "stub__slow", parameters: { ms: 400 } });
       await new Promise((r) => setTimeout(r, 100));
-      const stopped = nexus.server.shutdown();
+      const stopped = gateway.server.shutdown();
       const { result, text } = await pending;
       await stopped;
       assert.equal(result.isError, undefined);
       assert.equal(text, "done");
 
-      const late = await fetch(nexus.url, { method: "POST", body: "{}" }).catch(() => undefined);
+      const late = await fetch(gateway.url, { method: "POST", body: "{}" }).catch(() => undefined);
       assert.ok(!late || late.status === 503, "nothing new is taken once shutdown has begun");
     } finally {
       await client.close().catch(() => {});

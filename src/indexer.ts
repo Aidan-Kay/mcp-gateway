@@ -1,8 +1,8 @@
-/** Startup indexer — contacts all sources, fetches tool lists, builds the in-memory nexus */
+/** Startup indexer — contacts all sources, fetches tool lists, builds the in-memory tool index */
 
 import { logger } from "./logger.js";
 import { namespaceTool } from "./namespace.js";
-import type { IndexedTool, NexusIndex, SourceConfig, SourceState } from "./types.js";
+import type { IndexedTool, ToolIndex, SourceConfig, SourceState } from "./types.js";
 
 // Transport-specific fetchers
 import { fetchTools as httpFetch } from "./sources/http-source.js";
@@ -16,7 +16,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
  * Shared by indexer, refreshSource, and recovery — avoids O(total tools) scan
  * by using toolsBySource to find the exact keys to delete.
  */
-export function updateSourceInIndex(sourceId: string, tools: import("@modelcontextprotocol/sdk/types.js").Tool[], index: NexusIndex): void {
+export function updateSourceInIndex(sourceId: string, tools: import("@modelcontextprotocol/sdk/types.js").Tool[], index: ToolIndex): void {
   // Remove old tools for this source — O(tools in source) via toolsBySource
   const oldTools = index.toolsBySource.get(sourceId) ?? [];
   for (const t of oldTools) {
@@ -42,7 +42,7 @@ export function updateSourceInIndex(sourceId: string, tools: import("@modelconte
 }
 
 /** Build the initial index by fetching tools from every configured source */
-export async function buildIndex(sources: SourceConfig[]): Promise<NexusIndex> {
+export async function buildIndex(sources: SourceConfig[]): Promise<ToolIndex> {
   const sourceMap = new Map<string, SourceState>();
   const toolMap = new Map<string, IndexedTool>();
   const toolsBySource = new Map<string, IndexedTool[]>();

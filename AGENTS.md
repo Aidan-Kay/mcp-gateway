@@ -1,4 +1,4 @@
-# AGENTS.md — mcp-nexus
+# AGENTS.md — mcp-gateway
 
 Conventions for a coding agent working in this repository. `README.md` is the
 specification; this is the short version. Where they disagree, the README wins
@@ -19,8 +19,8 @@ npx tsc --noEmit -p test   # and the tests
 npm test              # node:test via tsx: unit tests, and call_tool end to end
 npm run eval          # search relevance eval; fails on regression from eval/baseline.json
 npm run build         # tsc into dist/
-npm run dev           # tsx watch, against ./mcp-nexus.yaml
-docker build -t mcp-nexus .
+npm run dev           # tsx watch, against ./mcp-gateway.yaml
+docker build -t mcp-gateway .
 ```
 
 There is no linter. The acceptance checks are the three typechecks, `npm test`
@@ -39,7 +39,7 @@ against `test/stub-upstream.mjs`; give a new call_tool behaviour a tool there.
 
 ```
 src/index.ts          entry point
-src/nexus-server.ts   the MCP surface: browse, search, get_schemas, call_tool
+src/gateway-server.ts the MCP surface: browse, search, get_schemas, call_tool
 src/gateway.ts        client tokens, per-client policy, confirmation, the call log
 src/config.ts         the strict config schema; tokens from the environment
 src/validation.ts     call_tool arguments against the upstream schema
@@ -53,10 +53,10 @@ src/recovery.ts       re-probes failed sources on a timer
 ```
 
 The config schema is strict: every object rejects keys it does not know. A
-config key added to the code must be added to `mcp-nexus.example.yaml` and the
+config key added to the code must be added to `mcp-gateway.example.yaml` and the
 README's config table in the same change, and a key removed belongs in
 `RETIRED_SOURCE_KEYS` (or its equivalent) so an old config fails with the reason.
-The deployed config on firelink (`~/llm/mcp-nexus/volumes/mcp-nexus.yaml`) does
+The deployed config on firelink (`~/llm/mcp-gateway/volumes/mcp-gateway.yaml`) does
 not track this repo — check it parses before deploying a schema change.
 
 ## After a push
@@ -67,14 +67,14 @@ A push to `main` is finished when the change is running on firelink.
    If it fails, read `gh run view <id> --log-failed` and report it; do not
    deploy.
 2. **Deploy**, only once CI is green. The `image` job publishes
-   `ghcr.io/aidan-kay/mcp-nexus:latest` after the typecheck; pulling before it
+   `ghcr.io/aidan-kay/mcp-gateway:latest` after the typecheck; pulling before it
    finishes silently redeploys the previous image.
    ```
-   ssh firelink 'cd ~/llm && docker compose pull mcp-nexus && docker compose up -d mcp-nexus'
+   ssh firelink 'cd ~/llm && docker compose pull mcp-gateway && docker compose up -d mcp-gateway'
    ```
 3. **Confirm it took.** The running image's digest should equal the one CI
-   pushed for the commit (`docker buildx imagetools inspect ghcr.io/aidan-kay/mcp-nexus:<full sha>`).
-   The image has no healthcheck, so read the logs for `mcp-nexus listening`
+   pushed for the commit (`docker buildx imagetools inspect ghcr.io/aidan-kay/mcp-gateway:<full sha>`).
+   The image has no healthcheck, so read the logs for `mcp-gateway listening`
    and check every source is available through the `index` tool.
 
 A push that touches only documentation (`README.md`, `AGENTS.md`) gets step 1
@@ -82,10 +82,10 @@ but not steps 2 and 3: nothing that runs has changed.
 
 ## Never
 
-- Commit `mcp-nexus.yaml` or `mcp-nexus.dev.yaml`. They hold real service URLs
-  and tokens; `mcp-nexus.example.yaml` is the committed one.
-- Put a token anywhere but the environment: `MCP_NEXUS_AUTH_TOKEN` for the shared
-  one, `MCP_NEXUS_TOKEN_<NAME>` for a client's own. A client's policy
+- Commit `mcp-gateway.yaml` or `mcp-gateway.dev.yaml`. They hold real service URLs
+  and tokens; `mcp-gateway.example.yaml` is the committed one.
+- Put a token anywhere but the environment: `MCP_GATEWAY_AUTH_TOKEN` for the shared
+  one, `MCP_GATEWAY_TOKEN_<NAME>` for a client's own. A client's policy
   (`auth.clients`) is not secret and does belong in the config.
 - Log an argument's value. The call log records argument names only.
 - Commit, push, or change git state unless explicitly asked.

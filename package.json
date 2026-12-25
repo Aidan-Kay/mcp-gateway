@@ -1,15 +1,15 @@
 {
-  "name": "mcp-nexus",
+  "name": "mcp-gateway",
   "version": "1.0.0",
-  "description": "Browse-first MCP middleware — an LLM-friendly nexus for discovering and invoking MCP tools across multiple services.",
+  "description": "Browse-first MCP middleware — one endpoint for discovering and invoking MCP tools across multiple services.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "tsc",
     "test": "tsx --test test/*.test.ts",
-    "docker:build": "docker build -t mcp-nexus .",
-    "docker:run": "docker run -d --name mcp-nexus -p 8050:8050 -v ./mcp-nexus.yaml:/app/mcp-nexus.yaml mcp-nexus",
+    "docker:build": "docker build -t mcp-gateway .",
+    "docker:run": "docker run -d --name mcp-gateway -p 8050:8050 -v ./mcp-gateway.yaml:/app/mcp-gateway.yaml mcp-gateway",
     "eval": "tsx eval/run.ts",
     "eval:snapshot": "tsx eval/snapshot.ts"
   },

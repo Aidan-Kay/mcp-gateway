@@ -291,7 +291,7 @@ test("compactSchema passes through schemas without object properties", () => {
 // ─── artefacts.ts ────────────────────────────────────────────────────────────
 
 test("resolveRun keeps one client's calls in one run and separates clients sharing a label", () => {
-  const root = mkdtempSync(join(tmpdir(), "nexus-artefacts-"));
+  const root = mkdtempSync(join(tmpdir(), "gateway-artefacts-"));
   try {
     const config = { root, retentionDays: 0, runIdleMinutes: 180, maxBytes: 1024 * 1024 };
     const lyra = resolveRun(config, "lyra", "eBay Weekly Review");

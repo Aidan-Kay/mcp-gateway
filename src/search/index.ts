@@ -1,7 +1,7 @@
 /** Search engine — dispatches lexical/semantic search with fallback */
 
 import { logger } from "../logger.js";
-import type { NexusIndex } from "../types.js";
+import type { ToolIndex } from "../types.js";
 import { hybridSearch, round2 } from "./hybrid-search.js";
 import { lexicalSearch } from "./lexical-search.js";
 import { EmbeddingIndex } from "./semantic-search.js";
@@ -43,7 +43,7 @@ export interface SearchStatus {
  */
 export class SearchEngine {
   private config: SearchConfig;
-  private index: NexusIndex;
+  private index: ToolIndex;
   private provider?: EmbeddingProvider;
   private embeddingIndex?: EmbeddingIndex;
   /** Set when the provider failed to start, so no query will ever reach it. */
@@ -52,7 +52,7 @@ export class SearchEngine {
   private lastFailure?: { at: number; error: string };
   private lastFallbackAt?: number;
 
-  constructor(config: SearchConfig, index: NexusIndex, provider?: EmbeddingProvider) {
+  constructor(config: SearchConfig, index: ToolIndex, provider?: EmbeddingProvider) {
     this.config = config;
     this.index = index;
     this.provider = provider;
@@ -248,7 +248,7 @@ export function getEmbeddingIndex(provider: EmbeddingProvider): EmbeddingIndex |
  * Called after indexing completes, before the server starts.
  */
 export async function generateToolEmbeddings(
-  index: NexusIndex,
+  index: ToolIndex,
   provider: EmbeddingProvider,
   embeddingIndex: EmbeddingIndex,
   batchSize: number,

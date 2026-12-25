@@ -1,4 +1,4 @@
-/** Core types for mcp-nexus */
+/** Core types for mcp-gateway */
 
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { ContentBlock } from "./response.js";
@@ -6,7 +6,7 @@ import type { SearchConfig } from "./search/types.js";
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
-export interface NexusConfig {
+export interface GatewayConfig {
   port: number;
   auth: AuthConfig;
   connectors: ConnectorsConfig;
@@ -18,10 +18,10 @@ export interface NexusConfig {
 
 export interface AuthConfig {
   enabled: boolean;
-  /** The shared token, from MCP_NEXUS_AUTH_TOKEN. Callers presenting it are the client `default`. */
+  /** The shared token, from MCP_GATEWAY_AUTH_TOKEN. Callers presenting it are the client `default`. */
   token: string;
   /**
-   * Per-client tokens, from MCP_NEXUS_TOKEN_<NAME>, keyed by the lowercased name.
+   * Per-client tokens, from MCP_GATEWAY_TOKEN_<NAME>, keyed by the lowercased name.
    * Never read from the YAML: a token in a config file is one more copy of a secret.
    */
   clientTokens: Record<string, string>;
@@ -56,7 +56,7 @@ export interface ConnectorsConfig {
 }
 
 export interface ArtefactsConfig {
-  /** Directory every artefact is written under. Nexus owns everything below it. */
+  /** Directory every artefact is written under. The gateway owns everything below it. */
   root: string;
   /** Delete run directories older than this. 0 = never prune. */
   retentionDays: number;
@@ -122,7 +122,7 @@ export interface StdioSession {
 
 // ─── Index ───────────────────────────────────────────────────────────────────
 
-export interface NexusIndex {
+export interface ToolIndex {
   /** All registered sources, keyed by source id */
   sources: Map<string, SourceState>;
   /** Flat map: namespaced tool name → { sourceId, tool } */
@@ -172,7 +172,7 @@ export interface UpstreamCallResult {
 
 // ─── Error Wrapping ─────────────────────────────────────────────────────────
 
-export interface NexusError {
+export interface GatewayError {
   code: number;
   message: string;
   source?: string;
@@ -180,6 +180,6 @@ export interface NexusError {
   upstream?: unknown;
 }
 
-export function isNexusError(e: unknown): e is NexusError {
+export function isGatewayError(e: unknown): e is GatewayError {
   return typeof e === "object" && e !== null && "code" in e && "message" in e;
 }

@@ -1,4 +1,4 @@
-/** MCP Nexus server — exposes browse-first tools for discovering and invoking upstream MCP tools */
+/** MCP Gateway server — exposes browse-first tools for discovering and invoking upstream MCP tools */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -20,7 +20,7 @@ import { logger } from "./logger.js";
 import { namespaceTool, parseNamespacedName } from "./namespace.js";
 import { inferShape, minifyContent, relevantShape, replaceJsonBlock, resolveJsonBlock, selectPaths, textOf, type ContentBlock } from "./response.js";
 import type { SearchEngine } from "./search/index.js";
-import type { IndexedTool, NexusConfig, NexusIndex, UpstreamCallResult } from "./types.js";
+import type { IndexedTool, GatewayConfig, ToolIndex, UpstreamCallResult } from "./types.js";
 import { validateArguments } from "./validation.js";
 import { compactSchema } from "./compact-schema.js";
 
@@ -46,7 +46,7 @@ const MCP_PROTOCOL_VERSION = DEFAULT_NEGOTIATED_PROTOCOL_VERSION;
  * these inside it validates cleanly and is then forwarded upstream as if it were
  * a tool argument — see checkMisplacedArguments.
  */
-const NEXUS_CALL_ARGS = ["select", "artefacts", "confirm", "toolName"] as const;
+const GATEWAY_CALL_ARGS = ["select", "artefacts", "confirm", "toolName"] as const;
 
 /**
  * How long shutdown waits for in-flight calls before closing sessions and letting the
@@ -143,10 +143,10 @@ interface ClientSession {
   access: ClientAccess;
 }
 
-export class NexusServer {
+export class GatewayServer {
   private httpServer: ReturnType<typeof createServer>;
-  private index: NexusIndex;
-  private config: NexusConfig;
+  private index: ToolIndex;
+  private config: GatewayConfig;
   private searchEngine: SearchEngine;
   /** Namespaced names of preloaded tools (populated by resolvePreloadedTools) */
   private preloadedToolNames: Set<string> = new Set();
@@ -174,7 +174,7 @@ export class NexusServer {
   private inFlight = new Set<Promise<void>>();
   private closing = false;
 
-  constructor(config: NexusConfig, index: NexusIndex, searchEngine: SearchEngine) {
+  constructor(config: GatewayConfig, index: ToolIndex, searchEngine: SearchEngine) {
     this.config = config;
     this.index = index;
     this.searchEngine = searchEngine;
@@ -210,7 +210,7 @@ export class NexusServer {
     });
 
     return [
-      "mcp-nexus fronts several upstream MCP services behind one set of tools. Configured services:",
+      "mcp-gateway fronts several upstream MCP services behind one set of tools. Configured services:",
       "",
       roster.length > 0 ? roster.join("\n") : "- (none indexed)",
       "",
@@ -238,16 +238,16 @@ export class NexusServer {
   }
 
   /**
-   * Register the 6 nexus management tools with the given SDK McpServer instance.
+   * Register the 6 gateway management tools with the given SDK McpServer instance.
    * Each session has its own server, so every handler here is bound to one client.
    */
-  private registerNexusTools(mcpServer: McpServer, access: ClientAccess): void {
+  private registerGatewayTools(mcpServer: McpServer, access: ClientAccess): void {
     // ─── browse_services ───────────────────────────────────────────────────
     mcpServer.registerTool(
       "browse_services",
       {
         description:
-          "List all available MCP services in the nexus. Returns an array of service objects, each with id, name, and description. Use this first to discover what services are available.",
+          "List all available MCP services in the gateway. Returns an array of service objects, each with id, name, and description. Use this first to discover what services are available.",
       },
       async () => {
         const services = Array.from(this.index.sources.values()).flatMap((state) => {
@@ -417,7 +417,7 @@ export class NexusServer {
 
     // ─── call_tool ─────────────────────────────────────────────────────────
     //
-    // The `artefacts` argument only exists when a root is configured. A nexus with
+    // The `artefacts` argument only exists when a root is configured. A gateway with
     // nowhere to write must not advertise the option — the schema is read by every
     // agent on every session, so an unusable argument is a permanent context cost
     // and an invitation to call something that can only fail.
@@ -507,7 +507,7 @@ export class NexusServer {
       "index",
       {
         description:
-          "Get a summary of the current nexus index — how many sources and tools are registered, and any sources with errors. Useful for monitoring and debugging.",
+          "Get a summary of the current tool index — how many sources and tools are registered, and any sources with errors. Useful for monitoring and debugging.",
       },
       async () => {
         const summary = {
@@ -531,7 +531,7 @@ export class NexusServer {
   /**
    * Override the SDK's tools/list handler to merge preloaded tools
    * (which carry their original JSON Schema from upstream) with the
-   * SDK-registered nexus tools (which use Zod schemas).
+   * SDK-registered gateway tools (which use Zod schemas).
    * Preloaded tools are registered with a passthrough Zod schema for
    * tools/call dispatch, but their real upstream JSON Schema is used
    * in the tools/list response.
@@ -754,20 +754,20 @@ export class NexusServer {
     }
 
     const source = this.index.sources.get(parsed.sourceId);
-    if (!source) return refuse("not_found", `Source not found: ${parsed.sourceId}. Has the nexus been indexed?`);
+    if (!source) return refuse("not_found", `Source not found: ${parsed.sourceId}. Has the gateway been indexed?`);
 
     // Check the tool exists in our index
     const indexed = this.index.tools.get(toolName);
     if (!indexed) {
-      return refuse("not_found", `Tool '${toolName}' not found in nexus. Use browse_tools to see available tools for this service.`);
+      return refuse("not_found", `Tool '${toolName}' not found in the gateway. Use browse_tools to see available tools for this service.`);
     }
 
     // Policy first: a client refused a tool learns nothing about its arguments.
     if (!access.permits(toolName)) {
-      return refuse("denied", `Tool '${toolName}' is not available to this client ('${access.name}'). Ask the user to do it, or to change the nexus policy.`);
+      return refuse("denied", `Tool '${toolName}' is not available to this client ('${access.name}'). Ask the user to do it, or to change the gateway policy.`);
     }
 
-    // A nexus argument nested inside `parameters` is a caller mistake that would
+    // A gateway argument nested inside `parameters` is a caller mistake that would
     // otherwise pass silently, so check before the call rather than after.
     const misplaced = this.checkMisplacedArguments(indexed.tool, parameters);
     if (misplaced.length > 0) {
@@ -946,7 +946,7 @@ export class NexusServer {
     const config = this.config.artefacts;
     if (!config) {
       return {
-        content: [{ type: "text", text: "This nexus has no artefacts root configured, so 'artefacts' cannot be used. Retry without it." }],
+        content: [{ type: "text", text: "This gateway has no artefacts root configured, so 'artefacts' cannot be used. Retry without it." }],
         isError: true,
       };
     }
@@ -1002,7 +1002,7 @@ export class NexusServer {
    *
    * `parameters` is an open record, so `{ parameters: { limit: 25, select: [...] } }`
    * validates and the stray key is forwarded upstream. The service then ignores it,
-   * and the caller believes a selection was applied that never reached the nexus at
+   * and the caller believes a selection was applied that never reached the gateway at
    * all — a wrong answer with nothing to show it was wrong, which is the failure
    * `select`'s unmatched-path error exists to prevent. The unknown-argument check in
    * validation would also refuse it, but this names the actual mistake.
@@ -1016,7 +1016,7 @@ export class NexusServer {
     const declared = (tool.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties;
     if (!declared || typeof declared !== "object") return [];
 
-    return NEXUS_CALL_ARGS.filter((name) => name in parameters && !(name in declared));
+    return GATEWAY_CALL_ARGS.filter((name) => name in parameters && !(name in declared));
   }
 
   /**
@@ -1134,7 +1134,7 @@ export class NexusServer {
 
       if (req.method === "POST") {
         if (this.closing) {
-          sendJsonRpcError(res, 503, -32000, "mcp-nexus is shutting down; retry in a few seconds");
+          sendJsonRpcError(res, 503, -32000, "mcp-gateway is shutting down; retry in a few seconds");
           return;
         }
         // Tracked until the response is fully written, which is what shutdown has to
@@ -1249,10 +1249,10 @@ export class NexusServer {
       // the client actually connects.
       const access = ClientAccess.for(client, this.config.auth);
       const mcpServer = new McpServer(
-        { name: "mcp-nexus", version: SERVER_VERSION },
+        { name: "mcp-gateway", version: SERVER_VERSION },
         { capabilities: { tools: { listChanged: true } }, instructions: this.renderInstructions(access) },
       );
-      this.registerNexusTools(mcpServer, access);
+      this.registerGatewayTools(mcpServer, access);
       this.installToolsListHandler(mcpServer, access);
 
       // Register any preloaded tools that were resolved before this session
@@ -1283,7 +1283,7 @@ export class NexusServer {
     return new Promise((resolve) => {
       this.httpServer.listen(this.config.port, () => {
         const port = (this.httpServer.address() as AddressInfo).port;
-        logger.info(`mcp-nexus listening on port ${port}`);
+        logger.info(`mcp-gateway listening on port ${port}`);
         logger.info(`  MCP endpoint: POST http://0.0.0.0:${port}/`);
         logger.info(`  Health check: GET  http://0.0.0.0:${port}/health`);
         resolve(port);

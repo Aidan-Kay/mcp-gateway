@@ -4,8 +4,8 @@ port: 8050
 
 auth:
   enabled: false # Set to true in production
-  # Tokens never go in this file. MCP_NEXUS_AUTH_TOKEN is the shared token (client
-  # `default`); MCP_NEXUS_TOKEN_<NAME> gives a client its own (MCP_NEXUS_TOKEN_LYRA is
+  # Tokens never go in this file. MCP_GATEWAY_AUTH_TOKEN is the shared token (client
+  # `default`); MCP_GATEWAY_TOKEN_<NAME> gives a client its own (MCP_GATEWAY_TOKEN_LYRA is
   # client `lyra`), so the call log can say who called and a policy can apply to it.
   allowedOrigins: # Optional — restrict CORS to these origins when auth is on
     - https://openwebui.local
@@ -42,7 +42,7 @@ search:
   #   # apiKeyEnv: OPENAI_API_KEY # Name of env var containing the API key
 
 # artefacts: # Uncomment to let call_tool write results to files instead of returning them.
-#   root: /data/artefacts # Every artefact lives under here; nexus owns the paths below it
+#   root: /data/artefacts # Every artefact lives under here; the gateway owns the paths below it
 #   retentionDays: 14 # Delete run directories older than this (0 = never)
 #   runIdleMinutes: 180 # How long one label keeps writing into the same run directory
 #   maxBytes: 33554432 # Refuse to write a single artefact larger than this (32 MB)

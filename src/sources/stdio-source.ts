@@ -41,7 +41,7 @@ interface StdioSession {
 
 let reqCounter = 0;
 function nextId(): string {
-  return `nexus-${++reqCounter}`;
+  return `gateway-${++reqCounter}`;
 }
 
 const sessions = new Map<string, StdioSession>();
@@ -235,7 +235,7 @@ async function ensureInitialized(config: SourceConfig): Promise<void> {
     const response = await sendRequest(config, "initialize", {
       protocolVersion: "2025-11-05",
       capabilities: {},
-      clientInfo: { name: "mcp-nexus", version: CLIENT_VERSION },
+      clientInfo: { name: "mcp-gateway", version: CLIENT_VERSION },
     });
 
     if (response.error) {

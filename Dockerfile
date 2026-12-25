@@ -32,7 +32,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN groupadd -r nexus && useradd -r -g nexus nexus
+RUN groupadd -r gateway && useradd -r -g gateway gateway
 
 # No stdio MCP server is installed here. A stdio source needs its command inside this
 # image, installed at build time and pinned: the container has no writable $HOME, so
@@ -43,8 +43,8 @@ COPY --from=builder /app/node_modules/ ./node_modules/
 
 COPY --from=builder /app/dist/ ./dist/
 
-# Create data directory for model cache (writable by nexus user)
-RUN mkdir -p /app/data/model-cache && chown -R nexus:nexus /app/data
+# Create data directory for model cache (writable by gateway user)
+RUN mkdir -p /app/data/model-cache && chown -R gateway:gateway /app/data
 
 # Volume for caching downloaded embedding models (built-in provider)
 VOLUME ["/app/data/model-cache"]
@@ -54,17 +54,17 @@ ENV TRANSFORMERS_CACHE=/app/data/model-cache
 # Docker seeds the right ownership when it initialises an empty named volume —
 # otherwise the mountpoint arrives root-owned 755 and the non-root user cannot write.
 # A bind mount takes the host directory's ownership instead, so chown it to this uid.
-RUN mkdir -p /data/artefacts && chown -R nexus:nexus /data
+RUN mkdir -p /data/artefacts && chown -R gateway:gateway /data
 
 # Config should be mounted at runtime:
-#   -v ./mcp-nexus.yaml:/app/mcp-nexus.yaml
+#   -v ./mcp-gateway.yaml:/app/mcp-gateway.yaml
 # Auth token should be set via env var:
-#   -e MCP_NEXUS_AUTH_TOKEN=<token>
+#   -e MCP_GATEWAY_AUTH_TOKEN=<token>
 
 # NOTE: docker-compose.yml overrides this with user: "1000:1000" so that artefacts and
 # scripts are owned by aidan on the host. Kept as a sane non-root default for any run
 # that does not set `user:`.
-USER nexus
+USER gateway
 
 EXPOSE 8050
 

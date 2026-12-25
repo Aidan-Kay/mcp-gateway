@@ -3,7 +3,7 @@
  *
  * The relevance eval runs offline against a committed corpus, so a ranking change is
  * measured against the tools it will actually meet rather than a handful written to
- * suit it. This refreshes that corpus from a running nexus. Run it when the upstream
+ * suit it. This refreshes that corpus from a running gateway. Run it when the upstream
  * tool set has moved enough that the eval no longer reflects it, and re-baseline in
  * the same commit — a baseline is only comparable against the corpus it was taken on.
  *
@@ -12,7 +12,7 @@
  * (see toolToText), and some carry account addresses that have no business in a
  * committed file.
  *
- *   NEXUS_URL=https://nexus.example/mcp NEXUS_TOKEN=... npm run eval:snapshot
+ *   GATEWAY_URL=https://gateway.example/mcp GATEWAY_TOKEN=... npm run eval:snapshot
  */
 
 import { writeFileSync } from "node:fs";
@@ -23,17 +23,17 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 import type { CorpusTool } from "./corpus.js";
 
-const url = process.env.NEXUS_URL;
-const token = process.env.NEXUS_TOKEN;
+const url = process.env.GATEWAY_URL;
+const token = process.env.GATEWAY_TOKEN;
 if (!url || !token) {
-  console.error("NEXUS_URL and NEXUS_TOKEN must be set");
+  console.error("GATEWAY_URL and GATEWAY_TOKEN must be set");
   process.exit(2);
 }
 
-const client = new Client({ name: "mcp-nexus-eval-snapshot", version: "1.0.0" });
+const client = new Client({ name: "mcp-gateway-eval-snapshot", version: "1.0.0" });
 await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
 
-/** Nexus tools answer with one JSON text block. */
+/** The gateway tools answer with one JSON text block. */
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const result = await client.callTool({ name, arguments: args });
   const block = (result.content as Array<{ type: string; text?: string }>)[0];

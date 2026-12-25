@@ -12,7 +12,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { compileFilterPatterns } from "./glob-utils.js";
 import { logger } from "./logger.js";
-import type { NexusConfig } from "./types.js";
+import type { GatewayConfig } from "./types.js";
 
 // ─── Zod Schema ──────────────────────────────────────────────────────────────
 
@@ -62,7 +62,7 @@ const ClientPolicySchema = z
   })
   .strict();
 
-/** A client name as it appears in MCP_NEXUS_TOKEN_<NAME>, lowercased. */
+/** A client name as it appears in MCP_GATEWAY_TOKEN_<NAME>, lowercased. */
 const CLIENT_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 const AuthConfigSchema = z
@@ -85,7 +85,7 @@ const AuthConfigSchema = z
   .strict();
 
 /**
- * 32 MiB, the same as the artefact default. A response the nexus would refuse to write
+ * 32 MiB, the same as the artefact default. A response the gateway would refuse to write
  * to a file is not one it should hold in memory to return either.
  */
 const DEFAULT_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
@@ -168,7 +168,7 @@ const ArtefactsConfigSchema = z
   })
   .strict();
 
-const NexusConfigSchema = z
+const GatewayConfigSchema = z
   .object({
     port: z.number().int().min(1024).max(65535).default(8050),
     auth: AuthConfigSchema.default({}),
@@ -188,15 +188,21 @@ const RETIRED_SOURCE_KEYS: Record<string, string> = {
   projections: "'projections' was removed - pass 'select' on call_tool to trim a response, or 'artefacts' to keep it out of context",
 };
 
-/** The environment variable prefix for per-client tokens: MCP_NEXUS_TOKEN_LYRA is client `lyra`. */
-const CLIENT_TOKEN_PREFIX = "MCP_NEXUS_TOKEN_";
+/** The environment variable prefix for per-client tokens: MCP_GATEWAY_TOKEN_LYRA is client `lyra`. */
+const CLIENT_TOKEN_PREFIX = "MCP_GATEWAY_TOKEN_";
 
-/** The client name the shared MCP_NEXUS_AUTH_TOKEN authenticates as. */
+/**
+ * The prefix every token variable had when this service was called mcp-nexus. One left
+ * behind would otherwise be ignored, and its client locked out with nothing to say why.
+ */
+const FORMER_PREFIX = "MCP_NEXUS_";
+
+/** The client name the shared MCP_GATEWAY_AUTH_TOKEN authenticates as. */
 export const DEFAULT_CLIENT = "default";
 
 // ─── Loader ──────────────────────────────────────────────────────────────────
 
-const CONFIG_PATHS = ["./mcp-nexus.yaml", "./mcp-nexus.yml", "./config/mcp-nexus.yaml"];
+const CONFIG_PATHS = ["./mcp-gateway.yaml", "./mcp-gateway.yml", "./config/mcp-gateway.yaml"];
 
 function resolveConfigPath(userPath?: string): string {
   if (userPath) {
@@ -206,7 +212,7 @@ function resolveConfigPath(userPath?: string): string {
   for (const p of CONFIG_PATHS) {
     if (existsSync(p)) return p;
   }
-  throw new Error("No config file found. Create mcp-nexus.yaml or pass --config <path>");
+  throw new Error("No config file found. Create mcp-gateway.yaml or pass --config <path>");
 }
 
 /** Retired keys on any source, one message per occurrence. */
@@ -219,6 +225,13 @@ function retiredKeys(parsed: Record<string, unknown>): string[] {
           .map((key) => `  [sources.${i}.${key}] ${RETIRED_SOURCE_KEYS[key]}`)
       : [],
   );
+}
+
+/** Token variables still under the service's former name, one message per variable. */
+function formerNames(env: NodeJS.ProcessEnv): string[] {
+  return Object.keys(env)
+    .filter((key) => key.startsWith(FORMER_PREFIX))
+    .map((key) => `  ${key} was renamed to ${key.replace(FORMER_PREFIX, "MCP_GATEWAY_")}`);
 }
 
 /**
@@ -236,7 +249,7 @@ export function readClientTokens(env: NodeJS.ProcessEnv, sharedToken: string): R
     const name = key.slice(CLIENT_TOKEN_PREFIX.length).toLowerCase();
     if (!CLIENT_NAME.test(name)) throw new Error(`${key}: client name '${name}' must match ${CLIENT_NAME}`);
     if (name === DEFAULT_CLIENT) {
-      throw new Error(`${key}: '${DEFAULT_CLIENT}' is the client MCP_NEXUS_AUTH_TOKEN authenticates as - use that variable`);
+      throw new Error(`${key}: '${DEFAULT_CLIENT}' is the client MCP_GATEWAY_AUTH_TOKEN authenticates as - use that variable`);
     }
     if (!value) throw new Error(`${key} is set but empty`);
     const owner = owners.get(value);
@@ -251,19 +264,19 @@ export function readClientTokens(env: NodeJS.ProcessEnv, sharedToken: string): R
  * Parse and check an already-loaded config document. Split from loadConfig so a test
  * can exercise validation without a file on disk.
  */
-export function parseConfig(parsed: unknown, env: NodeJS.ProcessEnv = process.env): NexusConfig {
+export function parseConfig(parsed: unknown, env: NodeJS.ProcessEnv = process.env): GatewayConfig {
   if (!parsed || typeof parsed !== "object") {
     throw new Error("Invalid YAML: the document is not a mapping");
   }
   const document = parsed as Record<string, unknown>;
 
-  const retired = retiredKeys(document);
+  const retired = [...retiredKeys(document), ...formerNames(env)];
   if (retired.length > 0) {
     throw new Error(`Config validation failed:\n${retired.join("\n")}`);
   }
 
   // Apply env var override for auth token
-  const envToken = env["MCP_NEXUS_AUTH_TOKEN"];
+  const envToken = env["MCP_GATEWAY_AUTH_TOKEN"];
   if (envToken) {
     // Ensure auth object exists even if YAML omitted it
     if (!document.auth || typeof document.auth !== "object") {
@@ -272,17 +285,17 @@ export function parseConfig(parsed: unknown, env: NodeJS.ProcessEnv = process.en
     (document.auth as Record<string, unknown>).token = envToken;
   }
 
-  const result = NexusConfigSchema.safeParse(document);
+  const result = GatewayConfigSchema.safeParse(document);
   if (!result.success) {
     const issues = result.error.issues.map((i) => `  [${i.path.join(".")}] ${i.message}`).join("\n");
     throw new Error(`Config validation failed:\n${issues}`);
   }
 
   const clientTokens = readClientTokens(env, result.data.auth.token);
-  const config: NexusConfig = { ...result.data, auth: { ...result.data.auth, clientTokens } };
+  const config: GatewayConfig = { ...result.data, auth: { ...result.data.auth, clientTokens } };
 
   if (config.auth.enabled && !config.auth.token && Object.keys(clientTokens).length === 0) {
-    throw new Error("Auth is enabled but no token is set. Set MCP_NEXUS_AUTH_TOKEN, or one MCP_NEXUS_TOKEN_<NAME> per client.");
+    throw new Error("Auth is enabled but no token is set. Set MCP_GATEWAY_AUTH_TOKEN, or one MCP_GATEWAY_TOKEN_<NAME> per client.");
   }
 
   // A bad pattern fails here rather than on the first call that reaches it.
@@ -301,7 +314,7 @@ export function parseConfig(parsed: unknown, env: NodeJS.ProcessEnv = process.en
   return config;
 }
 
-export function loadConfig(userPath?: string): NexusConfig {
+export function loadConfig(userPath?: string): GatewayConfig {
   const path = resolveConfigPath(userPath);
   logger.info(`Loading config from ${path}`);
 

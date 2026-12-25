@@ -97,7 +97,7 @@ export function shutdownHttp(): void {
 
 let reqCounter = 0;
 function nextId(): string {
-  return `nexus-${++reqCounter}`;
+  return `gateway-${++reqCounter}`;
 }
 
 // ─── HTTP Request ───────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ function sendJsonRpc(
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      "User-Agent": "mcp-nexus/1.0",
+      "User-Agent": "mcp-gateway/1.0",
     };
     if (sessionId) {
       headers["mcp-session-id"] = sessionId;
@@ -227,7 +227,7 @@ function sendNotification(
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
-        "User-Agent": "mcp-nexus/1.0",
+        "User-Agent": "mcp-gateway/1.0",
         "mcp-session-id": sessionId,
       },
       timeout: timeoutMs,
@@ -284,7 +284,7 @@ async function initSession(config: SourceConfig): Promise<string | null> {
       params: {
         protocolVersion: "2025-11-05",
         capabilities: {},
-        clientInfo: { name: "mcp-nexus", version: CLIENT_VERSION },
+        clientInfo: { name: "mcp-gateway", version: CLIENT_VERSION },
       },
     },
     undefined,

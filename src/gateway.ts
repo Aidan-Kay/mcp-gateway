@@ -1,9 +1,9 @@
 /**
  * The gateway: who is calling, what they may call, and a record of what they did.
  *
- * Before this the nexus had one shared token and no idea which client a call came
+ * Before this the gateway had one shared token and no idea which client a call came
  * from, so it could neither say who did something nor stop one client doing what
- * another may. Each client now has its own token (MCP_NEXUS_TOKEN_<NAME>), and the
+ * another may. Each client now has its own token (MCP_GATEWAY_TOKEN_<NAME>), and the
  * name it authenticates as travels with every call into policy and the call log.
  *
  * Policy is enforced in call_tool, because that is the only door to an upstream —
@@ -197,8 +197,8 @@ export interface CallRecord {
 const callLog = sourceLogger("calls");
 
 /**
- * One JSON line per call_tool, tagged `[nexus][calls]` so the log can be filtered to
- * calls alone: `docker logs mcp-nexus | grep '\[calls\]'`.
+ * One JSON line per call_tool, tagged `[gateway][calls]` so the log can be filtered to
+ * calls alone: `docker logs mcp-gateway | grep '\[calls\]'`.
  */
 export function logCall(record: CallRecord): void {
   callLog.info(JSON.stringify(record));

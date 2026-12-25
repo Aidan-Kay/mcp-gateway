@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * mcp-nexus — browse-first MCP middleware
+ * mcp-gateway — browse-first MCP middleware
  *
  * Starts up, loads the YAML config, indexes all upstream MCP sources,
- * then exposes a Streamable HTTP MCP server with browse-first nexus tools.
+ * then exposes a Streamable HTTP MCP server with browse-first gateway tools.
  */
 
 import { initArtefacts, stopArtefacts } from "./artefacts.js";
 import { loadConfig } from "./config.js";
 import { buildIndex } from "./indexer.js";
 import { logger, setLogLevel } from "./logger.js";
-import { NexusServer } from "./nexus-server.js";
+import { GatewayServer } from "./gateway-server.js";
 import { startRecovery, stopRecovery } from "./recovery.js";
 import { createEmbeddingProvider, generateToolEmbeddings, getEmbeddingIndex, SearchEngine } from "./search/index.js";
 import { configureHttpConnector, shutdownHttp } from "./sources/http-source.js";
@@ -37,13 +37,13 @@ for (let i = 0; i < args.length; i++) {
     case "--help":
     case "-h":
       console.log(`
-mcp-nexus — browse-first MCP middleware
+mcp-gateway — browse-first MCP middleware
 
 Usage:
-  mcp-nexus [options]
+  mcp-gateway [options]
 
 Options:
-  --config, -c <path>  Path to YAML config file (default: ./mcp-nexus.yaml)
+  --config, -c <path>  Path to YAML config file (default: ./mcp-gateway.yaml)
   --verbose, -v        Enable debug logging
   --help, -h           Show this help
 `);
@@ -58,7 +58,7 @@ if (verbose) {
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  logger.info("Starting mcp-nexus...");
+  logger.info("Starting mcp-gateway...");
 
   // 1. Load config
   const config = loadConfig(configPath);
@@ -101,8 +101,8 @@ async function main(): Promise<void> {
     searchEngine = new SearchEngine(config.search, index);
   }
 
-  // 3. Start the nexus server
-  const server = new NexusServer(config, index, searchEngine);
+  // 3. Start the gateway server
+  const server = new GatewayServer(config, index, searchEngine);
 
   // 3b. Resolve preloaded tools from the completed index
   server.resolvePreloadedTools();

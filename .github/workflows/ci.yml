@@ -68,7 +68,7 @@ jobs:
           # latest for the ordinary deploy; the SHA to roll back to, and to
           # check a deploy against.
           tags: |
-            ghcr.io/aidan-kay/mcp-nexus:${{ github.sha }}
-            ghcr.io/aidan-kay/mcp-nexus:latest
+            ghcr.io/aidan-kay/mcp-gateway:${{ github.sha }}
+            ghcr.io/aidan-kay/mcp-gateway:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

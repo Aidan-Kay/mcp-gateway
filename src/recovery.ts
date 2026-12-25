@@ -1,12 +1,12 @@
 /**
  * Background recovery poller — periodically probes sources that failed at startup
- * and re-indexes them once they respond. Keeps the nexus live without restart.
+ * and re-indexes them once they respond. Keeps the gateway live without restart.
  */
 
 import { updateSourceInIndex } from "./indexer.js";
 import { logger } from "./logger.js";
-import type { NexusServer } from "./nexus-server.js";
-import type { NexusIndex } from "./types.js";
+import type { GatewayServer } from "./gateway-server.js";
+import type { ToolIndex } from "./types.js";
 
 // Transport-specific fetchers
 import { fetchTools as httpFetch } from "./sources/http-source.js";
@@ -14,7 +14,7 @@ import { fetchTools as stdioFetch } from "./sources/stdio-source.js";
 
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 
-export function startRecovery(index: NexusIndex, intervalMs: number, server: NexusServer): void {
+export function startRecovery(index: ToolIndex, intervalMs: number, server: GatewayServer): void {
   if (pollTimer) {
     logger.warn("Recovery poller already running, skipping");
     return;
