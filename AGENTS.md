@@ -85,7 +85,8 @@ but not steps 2 and 3: nothing that runs has changed.
 - Commit `mcp-gateway.yaml` or `mcp-gateway.dev.yaml`. They hold real service URLs
   and tokens; `mcp-gateway.example.yaml` is the committed one.
 - Put a token anywhere but the environment: `MCP_GATEWAY_AUTH_TOKEN` for the shared
-  one, `MCP_GATEWAY_TOKEN_<NAME>` for a client's own. A client's policy
+  one, `MCP_GATEWAY_TOKEN_<NAME>` for a client's own, `MCP_GATEWAY_SOURCE_TOKEN_<ID>`
+  for what the gateway sends a source. A client's policy
   (`auth.clients`) is not secret and does belong in the config.
 - Log an argument's value. The call log records argument names only.
 - Commit, push, or change git state unless explicitly asked.

@@ -823,8 +823,10 @@ export class GatewayServer {
     }
 
     // Route to the right transport
-    const caller = source.config.transport === "http" ? httpCallTool : stdioCallTool;
-    const result: UpstreamCallResult = await caller(source.config, parsed.toolName, parameters);
+    const result: UpstreamCallResult =
+      source.config.transport === "http"
+        ? await httpCallTool(source.config, parsed.toolName, parameters, access.name)
+        : await stdioCallTool(source.config, parsed.toolName, parameters);
 
     if (result.error) {
       // A3: On transport error, update source status and add to failedSources

@@ -137,6 +137,7 @@ The schema is strict: a key it does not know — misspelt, or retired like `type
 | `sources[].filter`                       | Optional glob patterns to curate which tools are indexed                                                            |
 | `sources[].preloadedTools`               | Optional array of non-prefixed tool names to surface directly in `tools/list` (e.g. `[\"search-emails\"]`)          |
 | `sources[].allowUnknownArguments`        | Pass arguments a tool's schema does not declare through to it. Off by default: they are refused (see [MCP Tools](#mcp-tools)) |
+| `sources[].passClient`                   | Tell an HTTP source which client is calling, in each call's `_meta` under `mcp-gateway/client`, for one that records who did what. Off by default |
 | `artefacts.root`                         | Directory artefacts are written under. Omit the whole `artefacts` block to disable the feature (see [Artefacts](#artefacts)) |
 | `artefacts.retentionDays`                | Delete run directories older than this, at startup and daily (default: 14; 0 = never)                               |
 | `artefacts.runIdleMinutes`               | How long a label keeps resolving to the same run directory (default: 180)                                           |
@@ -384,6 +385,13 @@ with only the shared token behaves as before, with its calls logged as `default`
 clients with the same token are refused at startup, since neither could then be told
 apart. A session belongs to the client that opened it: a request carrying another
 client's token with that session's ID is refused with 403.
+
+**Sources that want a token** get it from `MCP_GATEWAY_SOURCE_TOKEN_<ID>`, sent as a
+bearer token with every request to that source. The ID is in capitals with anything
+else as `_`, so `MCP_GATEWAY_SOURCE_TOKEN_MY_APP` is for the source `my-app`. It is
+the gateway's own token, the same whichever client is calling: a source that needs to
+know who that is sets `passClient`. One that matches no HTTP source is refused at
+startup.
 
 **Policy**, per client under `auth.clients`, is globs over namespaced tool names, so
 `ebay__*` names a service and `ms365__send-mail` one tool. `allow`, when set, is the

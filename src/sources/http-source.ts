@@ -95,6 +95,11 @@ export function shutdownHttp(): void {
   sessions.clear();
 }
 
+/** The `_meta` key a source with `passClient` finds the calling client's name under. */
+export const CLIENT_META_KEY = "mcp-gateway/client";
+
+const authorization = (token: string | undefined): Record<string, string> => (token === undefined ? {} : { Authorization: `Bearer ${token}` });
+
 let reqCounter = 0;
 function nextId(): string {
   return `gateway-${++reqCounter}`;
@@ -109,6 +114,7 @@ function sendJsonRpc(
   signal?: AbortSignal,
   agent?: HttpAgent | HttpsAgent,
   timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+  token?: string,
 ): Promise<{ response: JsonRpcResponse; newSessionId?: string }> {
   return new Promise((resolve, reject) => {
     const isHttps = url.startsWith("https://");
@@ -119,6 +125,7 @@ function sendJsonRpc(
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
       "User-Agent": "mcp-gateway/1.0",
+      ...authorization(token),
     };
     if (sessionId) {
       headers["mcp-session-id"] = sessionId;
@@ -214,6 +221,7 @@ function sendNotification(
   sessionId: string,
   agent?: HttpAgent | HttpsAgent,
   timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+  token?: string,
 ): void {
   try {
     const isHttps = url.startsWith("https://");
@@ -228,6 +236,7 @@ function sendNotification(
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
         "User-Agent": "mcp-gateway/1.0",
+        ...authorization(token),
         "mcp-session-id": sessionId,
       },
       timeout: timeoutMs,
@@ -291,6 +300,7 @@ async function initSession(config: SourceConfig): Promise<string | null> {
     undefined,
     agent,
     timeoutMs,
+    config.token,
   );
 
   if (response.error) {
@@ -332,6 +342,7 @@ async function initSession(config: SourceConfig): Promise<string | null> {
     newSessionId,
     agent,
     timeoutMs,
+    config.token,
   );
 
   return newSessionId;
@@ -372,6 +383,7 @@ async function sendWithRetry(
         undefined,
         getAgent(config),
         timeoutMs,
+        config.token,
       );
 
       touchSession(config.id);
@@ -443,6 +455,7 @@ export async function callTool(
   config: SourceConfig,
   toolName: string,
   args: Record<string, unknown>,
+  client?: string,
 ): Promise<UpstreamCallResult> {
   if (!config.url) {
     return { content: [], error: "No URL configured for HTTP source" };
@@ -452,6 +465,7 @@ export async function callTool(
     const { response, error } = await sendWithRetry(config, "tools/call", {
       name: toolName,
       arguments: args,
+      ...(config.passClient && client !== undefined ? { _meta: { [CLIENT_META_KEY]: client } } : {}),
     });
 
     if (error) {

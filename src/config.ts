@@ -12,7 +12,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { compileFilterPatterns } from "./glob-utils.js";
 import { logger } from "./logger.js";
-import type { GatewayConfig } from "./types.js";
+import type { GatewayConfig, SourceConfig } from "./types.js";
 
 // ─── Zod Schema ──────────────────────────────────────────────────────────────
 
@@ -31,6 +31,7 @@ const SourceConfigSchema = z
     preloadedTools: z.array(z.string()).optional(),
     allowUnknownArguments: z.boolean().optional(),
     requestTimeoutMs: z.number().int().min(1000).max(120_000).optional(),
+    passClient: z.boolean().optional(),
   })
   .strict()
   .superRefine((s, ctx) => {
@@ -191,6 +192,9 @@ const RETIRED_SOURCE_KEYS: Record<string, string> = {
 /** The environment variable prefix for per-client tokens: MCP_GATEWAY_TOKEN_LYRA is client `lyra`. */
 const CLIENT_TOKEN_PREFIX = "MCP_GATEWAY_TOKEN_";
 
+/** The prefix for the gateway's own token to a source: MCP_GATEWAY_SOURCE_TOKEN_MY_APP is for the source `my-app`. */
+const SOURCE_TOKEN_PREFIX = "MCP_GATEWAY_SOURCE_TOKEN_";
+
 /**
  * The prefix every token variable had when this service was called mcp-nexus. One left
  * behind would otherwise be ignored, and its client locked out with nothing to say why.
@@ -261,6 +265,32 @@ export function readClientTokens(env: NodeJS.ProcessEnv, sharedToken: string): R
 }
 
 /**
+ * The sources with the token each is sent, from the environment.
+ *
+ * A variable that matches no HTTP source is refused at startup: ignored, the source it was
+ * meant for would answer 401 with nothing here to say why.
+ */
+export function withSourceTokens(sources: SourceConfig[], env: NodeJS.ProcessEnv): SourceConfig[] {
+  const tokens = new Map<string, string>();
+  for (const [key, value] of Object.entries(env)) {
+    if (!key.startsWith(SOURCE_TOKEN_PREFIX) || value === undefined) continue;
+    if (!value) throw new Error(`${key} is set but empty`);
+    tokens.set(key, value);
+  }
+  const withTokens = sources.map((source) => {
+    const key = SOURCE_TOKEN_PREFIX + source.id.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    const token = tokens.get(key);
+    if (token === undefined) return source;
+    if (source.transport !== "http") throw new Error(`${key}: '${source.id}' is not an http source, so it takes no token - use its env`);
+    tokens.delete(key);
+    return { ...source, token };
+  });
+  const [unused] = tokens.keys();
+  if (unused !== undefined) throw new Error(`${unused} matches no source`);
+  return withTokens;
+}
+
+/**
  * Parse and check an already-loaded config document. Split from loadConfig so a test
  * can exercise validation without a file on disk.
  */
@@ -292,7 +322,7 @@ export function parseConfig(parsed: unknown, env: NodeJS.ProcessEnv = process.en
   }
 
   const clientTokens = readClientTokens(env, result.data.auth.token);
-  const config: GatewayConfig = { ...result.data, auth: { ...result.data.auth, clientTokens } };
+  const config: GatewayConfig = { ...result.data, auth: { ...result.data.auth, clientTokens }, sources: withSourceTokens(result.data.sources, env) };
 
   if (config.auth.enabled && !config.auth.token && Object.keys(clientTokens).length === 0) {
     throw new Error("Auth is enabled but no token is set. Set MCP_GATEWAY_AUTH_TOKEN, or one MCP_GATEWAY_TOKEN_<NAME> per client.");

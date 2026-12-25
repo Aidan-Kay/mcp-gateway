@@ -95,6 +95,13 @@ export interface SourceConfig {
   allowUnknownArguments?: boolean;
   /** Per-source request timeout in milliseconds (default: 15000) */
   requestTimeoutMs?: number;
+  /** Tell this source which client is calling, in each call's `_meta`, for one that keeps its own record of who did what. */
+  passClient?: boolean;
+  /**
+   * What the gateway itself presents to this source, from MCP_GATEWAY_SOURCE_TOKEN_<ID>. Never
+   * read from the YAML, for the same reason as the client tokens.
+   */
+  token?: string;
 }
 
 // ─── Runtime State ──────────────────────────────────────────────────────────

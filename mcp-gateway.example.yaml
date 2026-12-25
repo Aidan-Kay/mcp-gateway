@@ -75,4 +75,6 @@ sources:
     description: Marketplace listings and orders
     transport: http
     url: http://ebay-mcp:8086/mcp
+    # passClient: true # Tell the service which client is calling, in each call's _meta
+    # A service that wants a token gets it from MCP_GATEWAY_SOURCE_TOKEN_<ID> in the environment.
     # allowUnknownArguments: true # Only for a service whose tools take keys their schemas do not declare
